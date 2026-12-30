@@ -23,8 +23,9 @@ def build_atlas(at_):
 def ground(n=248):
     u = np.linspace(-1, 1, n); x, y = np.meshgrid(warp(u), warp(u)); V = np.stack([x, y, height(x, y)], -1).reshape(-1, 3); ob = mesh_obj('ground', V, grid_faces(n, n, False)); uv = ob.data.uv_layers.new(name='uv'); lv = np.array([l.vertex_index for l in ob.data.loops]); U = np.stack(np.meshgrid(u, u), -1).reshape(-1, 2) * .5 + .5; uv.data.foreach_set('uv', U[lv].astype(np.float32).ravel()); set_col(ob, gpaint(V)); return ob
 def gpaint(P):
-    x, y = P[:, 0], P[:, 1]; q = np.stack([x, y, 0 * x], 1); r = np.hypot(x, y); c = mix(hexc('6d4a30'), hexc('4c3222'), ss(.35, .65, fbm(q, 4, .09))); c = mix(c, hexc('94714c'), ss(.45, .7, fbm(q + 40, 4, .14)) * .6); c = mix(c, hexc('a07d56'), ss(17, 6, r + 6 * (fbm(q, 2, .2) - .5)) * .55); c = mix(c, hexc('3a281c'), ss(9.5, 5.5, np.hypot(x - 25, y + 27)) * .8)
-    c = mix(c, hexc('5d6f2a'), C.mossy(x, y) * (.45 + .4 * vnoise(q * 1.6))); c = mix(c, hexc('4a5a26'), ss(56, 78, r) * .55); c = mix(c, hexc('7a4a28'), ss(.68, .74, fbm(q + 80, 3, .3)) * .5); return c * (.85 + .3 * fbm(q + 7, 3, 1.1))[:, None]
+    """Sunny earth: peach where feet have trodden it, moss and lawn everywhere else."""
+    x, y = P[:, 0], P[:, 1]; q = np.stack([x, y, 0 * x], 1); r = np.hypot(x, y); c = mix(hexc('dcaa78'), hexc('cb927a'), ss(.35, .65, fbm(q, 4, .09))); c = mix(c, hexc('f2c890'), ss(.45, .7, fbm(q + 40, 4, .14)) * .7); c = mix(c, hexc('fbdcaa'), ss(18, 6, r + 6 * (fbm(q, 2, .2) - .5)) * .7); c = mix(c, hexc('8f7a92'), ss(9.5, 5.5, np.hypot(x - 25, y + 27)) * .7)
+    g = mix(hexc('7cc23c'), hexc('bfe656'), vnoise(q * .9) * .6 + .4 * fbm(q + 12, 3, .3)); c = mix(c, g, C.mossy(x, y) * (.62 + .33 * vnoise(q * 1.6))); c = mix(c, g * .92, ss(48, 70, r) * .85); c = mix(c, hexc('f09a74'), ss(.68, .74, fbm(q + 80, 3, .3)) * .35); return c * (.92 + .16 * fbm(q + 7, 3, 1.1))[:, None]
 def bvh_all():
     V, F, n = [], [], 0
     for o in W.OBJ:

@@ -83,15 +83,18 @@ def stone(c1, c2, vein=None):
         c = mix(A_, B_, ss(.35, .65, fbm(p, 4, .7))); c = c * (.86 + .28 * vnoise(p * 11)[:, None]); c = mix(c, c * .6, ss(.7, .85, vnoise(p * 17 + 4)))
         return mix(c, hexc(vein), ss(.03, .012, np.abs(fbm(p + 3, 3, .5) - .5)) * .8) if vein else c
     return f
-def bark(c1='6a4a34', c2='3d2a20', c3='8f7258'):
+def bark(c1='a5744f', c2='74494a', c3='d2a67c'):
     def f(p, P, n, ao): q = fbm(P * A(1, 1, 1), 4, 1.3); c = mix(hexc(c1), hexc(c2), ss(.42, .62, q)); return mix(c, hexc(c3), ss(.55, .75, fbm(P + 20, 4, 2.4)) * .6 * ss(.4, .9, ao))
     return f
 def dimg(f, g): return lambda p, P, n, ao: g(p, P, n, ao, f(p, P, n, ao))
+def candy(c, s=1.26, g=.86):
+    """Colour the way you remember a summer, rather than the way it was."""
+    c = np.clip(np.asarray(c, float), 0, 1); l = (c @ A(.3, .59, .11))[..., None]; return np.clip(l + (c - l) * s, 0, 1) ** g
 def weather(o, c, p, P, n, ao):
     """Everything here has been outside for years."""
-    hg = height(P[:, 0], P[:, 1]); z = P[:, 2] - hg; soil = mix(hexc('5d4029'), hexc('8a6644'), fbm(P, 3, 2.2)); g = fbm(P, 4, 1.7)
-    c = mix(c, soil, o.dirt * ss(.75, .25, ao + .35 * (g - .5)) * .85); c = mix(c, soil, min(o.dirt * 1.5, 1) * ss(1.6, .0, z + 1.6 * (g - .5)) * .8)                 # grime in the corners, splash at the bottom
-    c = mix(c, soil * 1.25, o.dirt * ss(.55, .95, n[:, 2]) * ss(.42, .68, fbm(P + 31, 4, 1.1)) * .6)                                        # dust on top
-    if o.moss: m = ss(.69 - .2 * o.moss, .78 - .2 * o.moss, fbm(P + 57, 4, .5) * .75 + .25 * vnoise(P * 6)) * ss(-.2, .5, n[:, 2] - .25 * n[:, 0]); c = mix(c, mix(hexc('5f7a2c'), hexc('a2b04a'), vnoise(P * 5)) * (.75 + .5 * vnoise(P * 16)[:, None]), m * .95)
-    return c
+    hg = height(P[:, 0], P[:, 1]); z = P[:, 2] - hg; soil = mix(hexc('b07f54'), hexc('d6a873'), fbm(P, 3, 2.2)); g = fbm(P, 4, 1.7)
+    c = mix(c, soil, o.dirt * ss(.75, .25, ao + .35 * (g - .5)) * .45); c = mix(c, soil, min(o.dirt * 1.5, 1) * ss(1.3, .0, z + 1.4 * (g - .5)) * .5)                 # grime in the corners, splash at the bottom
+    c = mix(c, soil * 1.25, o.dirt * ss(.55, .95, n[:, 2]) * ss(.42, .68, fbm(P + 31, 4, 1.1)) * .3)                                        # dust on top
+    if o.moss: m = ss(.69 - .2 * o.moss, .78 - .2 * o.moss, fbm(P + 57, 4, .5) * .75 + .25 * vnoise(P * 6)) * ss(-.2, .5, n[:, 2] - .25 * n[:, 0]); c = mix(c, mix(hexc('74b034'), hexc('bfe050'), vnoise(P * 5)) * (.82 + .36 * vnoise(P * 16)[:, None]), m * .95)
+    return candy(c)
 exec(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'layout.py')).read())

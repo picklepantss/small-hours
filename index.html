@@ -5,9 +5,10 @@
 <title>Small Hours</title>
 <meta name="claude:search" content="Small Hours, a 3D adventure game about bugs. Play Pip, a little ant who can climb anything, and round up a band of insects among the lost junk under a hedge, for a party under an old lightbulb.">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#1d110c">
-<link rel="stylesheet" href="src/style.css">
-<script type="importmap">{"imports":{"three":"./lib/three.module.js","three-mesh-bvh":"./lib/three-mesh-bvh.js"}}</script>
+<meta name="theme-color" content="#0f3a36">
+<link rel="stylesheet" href="src/style.css?v=2">
+<!-- raise every v= together when anything changes, so nobody is served half of each -->
+<script type="importmap">{"imports":{"three":"./lib/three.module.js","three-mesh-bvh":"./lib/three-mesh-bvh.js","./src/act.js":"./src/act.js?v=2","./src/audio.js":"./src/audio.js?v=2","./src/bug.js":"./src/bug.js?v=2","./src/cast.js":"./src/cast.js?v=2","./src/gfx.js":"./src/gfx.js?v=2","./src/life.js":"./src/life.js?v=2","./src/player.js":"./src/player.js?v=2","./src/ui.js":"./src/ui.js?v=2","./src/words.js":"./src/words.js?v=2","./src/world.js":"./src/world.js?v=2"}}</script>
 </head>
 <body>
 <canvas id="c" aria-label="Small Hours, the game"></canvas>
@@ -20,6 +21,7 @@
 <div id="hint"></div>
 <button id="act" class="off"></button>
 <div id="bub" class="off" aria-live="polite"><div id="who"></div><p id="txt"></p><i id="more" aria-hidden="true"></i><i id="tail" aria-hidden="true"></i></div>
+<div id="bark" aria-hidden="true"></div>
 <div id="ask" class="off"></div>
 <div id="fade"></div>
 <section id="title">
@@ -28,6 +30,6 @@
 </section>
 <section id="end" class="off"><div><h2>Small Hours</h2><p id="endp"></p><p id="names"></p><button id="stay">Stay for another dance</button></div></section>
 <section id="book" class="off" role="dialog" aria-label="Guest book"><div id="page"><header><h2>Guest book</h2><button id="shut" aria-label="Close">Close</button></header><p id="bookp"></p><div id="grid"></div><footer><button id="snd">Sound on</button><button id="again">Start the evening again</button></footer></div></section>
-<script type="module" src="src/main.js"></script>
+<script type="module" src="src/main.js?v=2"></script>
 </body>
 </html>

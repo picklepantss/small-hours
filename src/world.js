@@ -12,10 +12,12 @@ function unpack(rows) {
   for (const r of rows) { if (Uint8Array.fromBase64) out.set(Uint8Array.fromBase64(r.data), o); else { const t = atob(r.data); for (let i = 0; i < t.length; i++) out[o + i] = t.charCodeAt(i); } o += r.bytes; r.data = null; }
   return out.buffer;
 }
+// index.html stamps the modules with a version, and the files they fetch carry the same one
+export const VER = new URL(import.meta.url).search;
 export async function load(base, onP) {
   const names = ['albA', 'albB', 'albG', 'lmDA', 'lmDB', 'lmDG', 'lmNA', 'lmNB', 'lmNG', 'soilc', 'soiln', 'skyD', 'skyN', 'bugs'], files = [...names.map(n => n + '.jpg'), 'wings.png', 'world.json', 'shapes.json'], tot = {}, got = {}; const report = () => { let a = 0, b = 0; for (const f of files) { a += got[f] || 0; b += tot[f] || SIZES[f] || 4e5; } onP(Math.min(a / b, 1)); };
   const SIZES = { 'shapes.json': 23.3e6, 'bugs.jpg': 2e6, 'soiln.jpg': 7e5, 'albA.jpg': 6e5, 'world.json': 9e4, 'skyD.jpg': 8e4, 'skyN.jpg': 6e4 };   // for an honest loading bar
-  const get = async f => { for (let k = 0; ; k++) try { const r = await fetch(base + f); if (!r.ok) throw Error(f + ' ' + r.status); if (!r.body) return new Blob([await r.arrayBuffer()]); const rd = r.body.getReader(), parts = []; got[f] = 0; for (;;) { const { done, value } = await rd.read(); if (done) break; parts.push(value); got[f] += value.length; report(); } tot[f] = got[f]; return new Blob(parts); } catch (e) { if (k > 2) throw e; await new Promise(r => setTimeout(r, 600 * (k + 1))); } };
+  const get = async f => { for (let k = 0; ; k++) try { const r = await fetch(base + f + VER); if (!r.ok) throw Error(f + ' ' + r.status); if (!r.body) return new Blob([await r.arrayBuffer()]); const rd = r.body.getReader(), parts = []; got[f] = 0; for (;;) { const { done, value } = await rd.read(); if (done) break; parts.push(value); got[f] += value.length; report(); } tot[f] = got[f]; return new Blob(parts); } catch (e) { if (k > 2) throw e; await new Promise(r => setTimeout(r, 600 * (k + 1))); } };
   const out = {}; await Promise.all(files.map(async f => { const b = await get(f), k = f.split('.')[0]; if (f === 'world.json') out.man = JSON.parse(await b.text()); else if (f === 'shapes.json') out.bin = unpack(JSON.parse(await b.text())); else out[k] = await createImageBitmap(b, { imageOrientation: 'flipY', premultiplyAlpha: 'none', colorSpaceConversion: 'none' }).catch(() => new Promise((ok, no) => { const i = new Image(); i.onload = () => { const c = document.createElement('canvas'); c.width = i.width; c.height = i.height; const g = c.getContext('2d'); g.translate(0, c.height); g.scale(1, -1); g.drawImage(i, 0, 0); ok(c); }; i.onerror = no; i.src = URL.createObjectURL(b); })); }));
   return out;
 }
@@ -62,7 +64,7 @@ export class World {
   clutter() {
     this.cl = []; for (const k in this.man.clutter) {
       const d = this.man.clutter[k], g0 = this.geom(d, { c: 3 }), g = new T.InstancedBufferGeometry(); g.index = g0.index; for (const n in g0.attributes) g.setAttribute(n, g0.attributes[n]); g.setAttribute('iAt', new T.InstancedBufferAttribute(this.arr(d.at), 4)); g.setAttribute('iRot', new T.InstancedBufferAttribute(this.arr(d.rot), 3)); g.setAttribute('iTint', new T.InstancedBufferAttribute(new Uint8Array(this.arr(d.tint)), 4, true)); g.setAttribute('iLuv', new T.InstancedBufferAttribute(this.arr(d.luv), 2, true)); g.instanceCount = d.count;
-      const m = G.clutterMat(d.sway, d.tr, d.rough); m.uniforms.uK.value = d.s; m.uniforms.uWide.value = k.startsWith('clover') ? .8 : k === 'fern' ? .5 : k === 'daisy' || k === 'clock' ? .3 : 0; const o = new T.Mesh(g, m); o.frustumCulled = false; this.scene.add(o); this.cl.push(o);
+      const m = G.clutterMat(d.sway, d.tr, d.rough); m.uniforms.uK.value = d.s; m.uniforms.uWide.value = k.startsWith('clover') || k.startsWith('dock') ? .8 : k === 'fern' ? .5 : ['daisy', 'clock', 'poppy', 'bell'].includes(k) ? .3 : 0; const o = new T.Mesh(g, m); o.frustumCulled = false; this.scene.add(o); this.cl.push(o);
     }
   }
   props() {
@@ -90,9 +92,9 @@ export class World {
   }
   contacts() { const g = new T.PlaneGeometry(1, 1).rotateX(-Math.PI / 2); this.cMax = 90; this.cA = new Float32Array(this.cMax); g.setAttribute('iA', new T.InstancedBufferAttribute(this.cA, 1).setUsage(T.DynamicDrawUsage)); this.blobs = new T.InstancedMesh(g, G.decalMat(), this.cMax); this.blobs.frustumCulled = false; this.blobs.renderOrder = 2; this.blobs.count = 0; this.scene.add(this.blobs); }
   blob(p, up, fwd, sx, sz, a) { const i = this.blobs.count; if (i >= this.cMax || a < .02) return; const m = this._m ||= new T.Matrix4(), x = this._x ||= new T.Vector3(), z = this._z ||= new T.Vector3(); x.crossVectors(up, fwd).normalize(); z.crossVectors(x, up); m.makeBasis(x.multiplyScalar(sx), this._u ||= new T.Vector3(), z.multiplyScalar(sz)); this._u.copy(up); m.elements[4] = up.x; m.elements[5] = up.y; m.elements[6] = up.z; m.setPosition(p.x + up.x * .05, p.y + up.y * .05, p.z + up.z * .05); this.blobs.setMatrixAt(i, m); this.cA[i] = a; this.blobs.count++; }
-  // t: 0 golden hour … 1 deep night
+  // t: 0 a blue afternoon … .35 golden … .62 pink … 1 deep night
   mood(t, bulb, fairy) {
-    const K = [[0, [4.6, 3.05, 1.65], [.50, .64, .92], [0, 0, 0], .0055, [1.0, .86, .66]], [.35, [4.1, 2.05, .92], [.54, .52, .82], [0, 0, 0], .0065, [1, .76, .62]], [.62, [1.0, .36, .18], [.36, .34, .64], [.02, .04, .07], .008, [.72, .56, .8]], [.8, [.06, .02, .02], [.17, .21, .46], [.12, .2, .34], .008, [.5, .6, 1]], [1, [0, 0, 0], [.085, .125, .30], [.26, .40, .70], .0075, [.5, .66, 1.1]]];
+    const K = [[0, [4.75, 4.05, 2.75], [.62, .86, 1.22], [0, 0, 0], .0040, [.56, .76, .72]], [.35, [4.9, 2.95, 1.25], [.66, .68, 1.04], [0, 0, 0], .0052, [.92, .76, .56]], [.62, [2.1, .74, .46], [.68, .46, .90], [.03, .05, .10], .0070, [1.10, .62, .92]], [.8, [.08, .02, .04], [.33, .31, .74], [.16, .25, .48], .0068, [.72, .66, 1.25]], [1, [0, 0, 0], [.17, .23, .54], [.36, .56, 1.0], .0064, [.62, .74, 1.3]]];
     let i = 0; while (i < K.length - 2 && t > K[i + 1][0]) i++; const a = K[i], b = K[i + 1], f = clamp((t - a[0]) / (b[0] - a[0])), L = (n, v) => v.set(lerp(a[n][0], b[n][0], f), lerp(a[n][1], b[n][1], f), lerp(a[n][2], b[n][2], f)); L(1, U.uSun.value); L(2, U.uSky.value); L(3, U.uMoon.value); U.uFogD.value = lerp(a[4], b[4], f); L(5, U.uFogTint.value); U.uNight.value = ss(.38, .86, t); U.uBulb.value.set(5.2, 3.3, 1.5).multiplyScalar(bulb); U.uFairy.value = fairy * lerp(.35, 1.9, ss(.3, .9, t)); this.filament.visible = bulb > .01;
   }
   clock(h, dt) { this.time = damp(this.time, h, .6, dt); const t = this.time, m = this._mm ||= new T.Matrix4(), a = [t / 12, t % 1, Math.floor(U.uTime.value) / 60]; this.hands.forEach((o, i) => { m.makeRotationY(-a[i] * Math.PI * 2); o.matrix.multiplyMatrices(this.mw, m); o.matrixWorldNeedsUpdate = true; }); }

@@ -13,15 +13,15 @@ def bokeh(img, n, cols, seed, lo, hi, sz, amp):
     return img + cv2.GaussianBlur(lay, (0, 0), 1.1)
 def make(day):
     t = np.clip(el / (math.pi / 2), -1, 1)
-    if day: s = mix(hexc('ffcf8a'), hexc('86b6c9'), ss(.0, .75, t)); s = mix(s, hexc('fff0c4') * 1.15, np.exp(-(sd / .5) ** 2)); s = s + hexc('ffdca0') * (np.exp(-(sd / .09) ** 2) * 1.6)[..., None]
-    else: s = mix(hexc('33507a'), hexc('0c1530'), ss(-.05, .7, t)); s = s + hexc('b8d0ff') * (np.exp(-(md / .32) ** 2) * .28)[..., None] + hexc('eaf2ff') * (ss(.062, .054, md) * 1.1)[..., None]
-    lv = [('8fa64e', '2c4a4a', .30, .16, 1.6, 2.2), ('5f7f34', '1a3238', .20, .15, 2.6, 5), ('3c5626', '0f2028', .09, .11, 4.5, 11)]  # far trees, hedge, near hedge
+    if day: s = mix(hexc('d4f2f4'), hexc('3f9ce8'), ss(-.02, .8, t)); s = mix(s, hexc('fffbe0') * 1.15, np.exp(-(sd / .30) ** 2)); s = s + hexc('fff0c0') * (np.exp(-(sd / .09) ** 2) * 1.6)[..., None]
+    else: s = mix(hexc('5a5cb4'), hexc('161a52'), ss(-.05, .7, t)); s = s + hexc('b8d0ff') * (np.exp(-(md / .32) ** 2) * .28)[..., None] + hexc('eaf2ff') * (ss(.062, .054, md) * 1.1)[..., None]
+    lv = [('b8e468', '3a5c86', .30, .16, 1.6, 2.2), ('86cc40', '24466a', .20, .15, 2.6, 5), ('58a832', '163050', .09, .11, 4.5, 11)]  # far trees, hedge, near hedge
     for i, (cd, cn, base, amp, fr, o) in enumerate(lv):
         top = base + amp * (N(fr, o) - .45) * 2 + .05 * (N(fr * 5, o + 3, 2) - .5); m = ss(.035 - .008 * i, -.02, el - top); c = hexc(cd if day else cn); tex = N(9 + 5 * i, o + 7, 3)
-        c = c * (.62 + .8 * tex)[..., None]; 
-        if day: c = c + hexc('ffc25a') * (np.exp(-(sd / .85) ** 2) * (.55 - .13 * i) * (.5 + tex))[..., None]
+        c = c * (.74 + .56 * tex)[..., None]; 
+        if day: c = c + hexc('f2e85a') * (np.exp(-(sd / .85) ** 2) * (.50 - .12 * i) * (.5 + tex))[..., None]
         s = mix(s, c, m.ravel().reshape(H, W))
-    if day: s = bokeh(s, 260, [hexc('ffdf8a'), hexc('d8e07a'), hexc('ffb95a'), hexc('fff2c8')], 4, -.02, .55, (4, 17), .22)
+    if day: s = bokeh(s, 260, [hexc('fff6a8'), hexc('d8f47a'), hexc('ff9ac0'), hexc('ffffff'), hexc('a8e86a')], 4, -.02, .55, (4, 19), .24)
     else: s = bokeh(s, 26, [hexc('ffc46a'), hexc('ff9a5a'), hexc('9ac8ff')], 6, .02, .22, (4, 10), .5); g = np.random.default_rng(2); st = np.zeros((H, W, 3), np.float32); ys = (g.random(500) * H * .33).astype(int); st[ys, (g.random(500) * W).astype(int)] = g.random((500, 1)) ** 3 * 1.4; s = s + cv2.GaussianBlur(st, (0, 0), .7) * (el > .42)[..., None]
-    gc = hexc('5a4028') if day else hexc('10141e'); s = mix(s, gc * (.7 + .6 * N(6, 1))[..., None], ss(-.02, -.12, el)); return np.clip(cv2.GaussianBlur(s.astype(np.float32), (0, 0), 1.0), 0, 1)
+    gc = hexc('9cb452') if day else hexc('1c2444'); s = mix(s, gc * (.7 + .6 * N(6, 1))[..., None], ss(-.02, -.12, el)); return np.clip(cv2.GaussianBlur(s.astype(np.float32), (0, 0), 1.0), 0, 1)
 for d, n in ((1, 'skyD'), (0, 'skyN')): np.save(f'{CACHE}/{n}.npy', (make(d)[::-1] * 255).astype(np.uint8))

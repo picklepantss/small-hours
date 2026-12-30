@@ -3,6 +3,7 @@ import * as T from 'three';
 import { U } from './gfx.js';
 import { Bug, Mover } from './bug.js';
 import { clamp, damp, lerp, ss } from './world.js';
+import { SOULS } from './words.js';
 const V = (x = 0, y = 0, z = 0) => new T.Vector3(x, y, z), UP = V(0, 1, 0), q = new T.Quaternion(), a = V(), b = V(), c = V(), e = V(), dw = V(), ROOM = [[0, .5], [.45, .1], [-.45, .1], [0, -.3], [.8, .3], [-.8, .3], [0, 1.4]];
 
 export class Input {
@@ -19,7 +20,7 @@ export class Input {
 
 export class Player {
   constructor(g) {
-    this.g = g; this.w = g.w; this.bug = new Bug(g.w, 'pip').add(g.w.scene); this.m = new Mover(g.w, .4); this.m.minY = -2; this.qf = new T.Quaternion(); this.un0 = V(0, 1, 0); this.sp = 0; this.speed = 0; this.dir = V(0, 0, -1); this.mode = 'walk'; this.hop = 0; this.hv = 0; this.carry = [];
+    this.g = g; this.w = g.w; this.bug = new Bug(g.w, 'pip', { soul: SOULS.pip }).add(g.w.scene); this.m = new Mover(g.w, .4); this.m.minY = -2; this.qf = new T.Quaternion(); this.un0 = V(0, 1, 0); this.sp = 0; this.speed = 0; this.dir = V(0, 0, -1); this.mode = 'walk'; this.hop = 0; this.hv = 0; this.carry = [];
     this.yaw = 0; this.pitch = .34; this.dist = 9; this.d = 9; this.tgt = V(); this.eye = V(); this.cu = V(0, 1, 0); this.shot = null; this.sk = 0; this.shake = 0; this.see = 0; this.bug.onStep = (p, i) => { if (this.sp > 1) g.snd.step(this.hard); if (g.w.onPond(p)) { g.w.ripple(p.x, p.z, .45); if (i % 3 === 0) g.snd.plop(); } };
   }
   put(x, z, yaw = 0, y) { this.m.set(x, z, y); this.dir.set(Math.sin(yaw), 0, Math.cos(yaw)); this.bug.place(this.m.p, this.dir, this.m.n); this.yaw = yaw; this.tgt.copy(this.m.p); }
