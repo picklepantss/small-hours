@@ -20,7 +20,7 @@ No stock models, textures or samples. The world, the junk, the labels and the wh
 |---|---|
 | `blender/bugs.py`, `bugkit.py`, `wings.py` | the cast |
 | `blender/world.py`, `layout.py`, `clutter.py`, `labels.py` | the hedge and what people dropped under it |
-| `blender/bake.py`, `sky.py`, `soil.py`, `export.py` | painting, light and packing into `assets/` |
+| `blender/bake.py`, `sky.py`, `soil.py`, `export.py`, `pack.mjs` | painting, light and packing into `assets/` |
 | `audio/music.py` | the Hedge End waltz, one stem for each player in the band |
 | `src/cast.js` | who everybody is and their habits |
 | `src/words.js`, `act.js` | temperaments, every line of dialogue, the noises they make |
@@ -28,6 +28,8 @@ No stock models, textures or samples. The world, the junk, the labels and the wh
 | `src/main.js` | the story, the errands, the party, and the camera that films a conversation |
 | `src/bug.js`, `gfx.js`, `world.js`, `player.js` | faces and walking, shaders, the world, Pip and the camera |
 
-To rebuild the world: Python 3.13 with `pip install bpy numpy opencv-python-headless pillow`, set `SH_CACHE` to an empty folder, and put two fonts from Google Fonts in `blender/fonts/`: Caprasimo as `cap.ttf` and Grandstander as `gra.ttf`. Then run the scripts in `blender/`. The light bake is `python bake.py 0.62 geo,paint,light` (about 17 minutes on two cores), then `python export.py`. Add `,blend` to the stages to also get a `.blend` file to open in Blender.
+To rebuild the world: Python 3.13 with `pip install bpy numpy opencv-python-headless pillow`, set `SH_CACHE` to an empty folder, and put two fonts from Google Fonts in `blender/fonts/`: Caprasimo as `cap.ttf` and Grandstander as `gra.ttf`. Then run the scripts in `blender/`. The light bake is `python bake.py 0.62 geo,paint,light` (about 17 minutes on two cores), then `python export.py`, then `npm install meshoptimizer` and `node pack.mjs $SH_CACHE/raw`. Add `,blend` to the stages to also get a `.blend` file to open in Blender.
+
+**Keeping it smooth.** Only what the lens can see is drawn: the world is cut into 100 blocks, and plants, pebbles and creatures have plainer versions for the blurred distance. Everything is drawn once behind the loading bar so nothing stutters later. If frames still come late, the picture gets a little softer until they don't (`pace` in `src/main.js`).
 
 `lib/` holds [three.js](https://threejs.org) and [three-mesh-bvh](https://github.com/gkjohnson/three-mesh-bvh), both MIT. The lettering is Caprasimo and Grandstander, both under the SIL Open Font License.

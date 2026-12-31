@@ -6,26 +6,36 @@ const { U } = G, AT = { i2: Int16Array, i1: Int8Array, u1: Uint8Array, u2: Uint1
 export const P = (x, y, z = 0) => new T.Vector3(x, z, -y);              // layout coordinates (north is +y) -> scene
 export const lerp = (a, b, t) => a + (b - a) * t, clamp = (x, a = 0, b = 1) => x < a ? a : x > b ? b : x, ss = (a, b, x) => { x = clamp((x - a) / (b - a)); return x * x * (3 - 2 * x); }, damp = (a, b, k, dt) => lerp(a, b, 1 - Math.exp(-k * dt));
 
-// the shapes travel as JSON, one base64 record per line, and are joined back into one block of numbers
-function unpack(rows) {
-  const out = new Uint8Array(rows.reduce((n, r) => n + r.bytes, 0)); let o = 0;
-  for (const r of rows) { if (Uint8Array.fromBase64) out.set(Uint8Array.fromBase64(r.data), o); else { const t = atob(r.data); for (let i = 0; i < t.length; i++) out[o + i] = t.charCodeAt(i); } o += r.bytes; r.data = null; }
-  return out.buffer;
+// The shapes travel packed (see blender/pack.mjs): zipped, each number as its difference from the one before, low bytes and high bytes apart.
+async function unzip(b) { try { return new Uint8Array(await new Response(b.stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()); } catch { return (await import('./inflate.js' + VER)).gunzip(new Uint8Array(await b.arrayBuffer())); } }
+function unpack(f, man) {
+  const out = new ArrayBuffer(man.bytes), z = man.blockz; let o = 0;
+  for (let q = 0; q < z.length; q += 4) {
+    const n = z[q + 1], e = z[q + 2], w = z[q + 3], m = n / w, U = new (e === 1 ? Uint8Array : e === 2 ? Uint16Array : Uint32Array)(out, z[q], n);
+    for (let c = 0; c < w; c++) {
+      let v = 0, d; if (e === 1) for (let i = 0, k = c; i < m; i++, k += w) { d = f[o + i]; U[k] = v += (d >>> 1) ^ -(d & 1); } else if (e === 2) for (let i = 0, k = c, h = o + m; i < m; i++, k += w) { d = f[o + i] | f[h + i] << 8; U[k] = v += (d >>> 1) ^ -(d & 1); }
+      else for (let i = 0, k = c, h = o + m, h2 = h + m, h3 = h2 + m; i < m; i++, k += w) { d = f[o + i] | f[h + i] << 8 | f[h2 + i] << 16 | f[h3 + i] << 24; U[k] = v = (v + ((d >>> 1) ^ -(d & 1))) | 0; }
+      o += m * e;
+    }
+  }
+  return out;
 }
 // index.html stamps the modules with a version, and the files they fetch carry the same one
 export const VER = new URL(import.meta.url).search;
 export async function load(base, onP) {
-  const names = ['albA', 'albB', 'albG', 'lmDA', 'lmDB', 'lmDG', 'lmNA', 'lmNB', 'lmNG', 'soilc', 'soiln', 'skyD', 'skyN', 'bugs'], files = [...names.map(n => n + '.jpg'), 'wings.png', 'world.json', 'shapes.json'], tot = {}, got = {}; const report = () => { let a = 0, b = 0; for (const f of files) { a += got[f] || 0; b += tot[f] || SIZES[f] || 4e5; } onP(Math.min(a / b, 1)); };
-  const SIZES = { 'shapes.json': 23.3e6, 'bugs.jpg': 2e6, 'soiln.jpg': 7e5, 'albA.jpg': 6e5, 'world.json': 9e4, 'skyD.jpg': 8e4, 'skyN.jpg': 6e4 };   // for an honest loading bar
+  const names = ['albA', 'albB', 'albG', 'lmDA', 'lmDB', 'lmDG', 'lmNA', 'lmNB', 'lmNG', 'soilc', 'soiln', 'skyD', 'skyN', 'bugs'], files = [...names.map(n => n + '.jpg'), 'wings.png', 'world.json', 'shapes.bin'], tot = {}, got = {}; const report = () => { let a = 0, b = 0; for (const f of files) { a += got[f] || 0; b += tot[f] || SIZES[f] || 4e5; } onP(Math.min(a / b, 1)); };
+  const SIZES = { 'shapes.bin': 5561455, 'bugs.jpg': 2e6, 'soiln.jpg': 7e5, 'albA.jpg': 6e5, 'world.json': 9e4, 'skyD.jpg': 8e4, 'skyN.jpg': 6e4 };   // for an honest loading bar
   const get = async f => { for (let k = 0; ; k++) try { const r = await fetch(base + f + VER); if (!r.ok) throw Error(f + ' ' + r.status); if (!r.body) return new Blob([await r.arrayBuffer()]); const rd = r.body.getReader(), parts = []; got[f] = 0; for (;;) { const { done, value } = await rd.read(); if (done) break; parts.push(value); got[f] += value.length; report(); } tot[f] = got[f]; return new Blob(parts); } catch (e) { if (k > 2) throw e; await new Promise(r => setTimeout(r, 600 * (k + 1))); } };
-  const out = {}; await Promise.all(files.map(async f => { const b = await get(f), k = f.split('.')[0]; if (f === 'world.json') out.man = JSON.parse(await b.text()); else if (f === 'shapes.json') out.bin = unpack(JSON.parse(await b.text())); else out[k] = await createImageBitmap(b, { imageOrientation: 'flipY', premultiplyAlpha: 'none', colorSpaceConversion: 'none' }).catch(() => new Promise((ok, no) => { const i = new Image(); i.onload = () => { const c = document.createElement('canvas'); c.width = i.width; c.height = i.height; const g = c.getContext('2d'); g.translate(0, c.height); g.scale(1, -1); g.drawImage(i, 0, 0); ok(c); }; i.onerror = no; i.src = URL.createObjectURL(b); })); }));
-  return out;
+  const out = {}; await Promise.all(files.map(async f => { const b = await get(f), k = f.split('.')[0]; if (f === 'world.json') out.man = JSON.parse(await b.text()); else if (f === 'shapes.bin') out.bin = await unzip(b); else out[k] = await createImageBitmap(b, { imageOrientation: 'flipY', premultiplyAlpha: 'none', colorSpaceConversion: 'none' }).catch(() => new Promise((ok, no) => { const i = new Image(); i.onload = () => { const c = document.createElement('canvas'); c.width = i.width; c.height = i.height; const g = c.getContext('2d'); g.translate(0, c.height); g.scale(1, -1); g.drawImage(i, 0, 0); ok(c); }; i.onerror = no; i.src = URL.createObjectURL(b); })); }));
+  out.bin = unpack(out.bin, out.man); return out;
 }
+
+const show = (o, n) => { o.visible = n > 0; o.geometry.instanceCount = n; if (n) { o.ib.clearUpdateRanges(); o.ib.addUpdateRange(0, n * 12); o.ib.needsUpdate = true; } };
 
 export class World {
   constructor(res, gl) {
     this.res = res; this.gl = gl; this.man = res.man; this.scene = new T.Scene(); const arr = ([o, n, t]) => new AT[t](res.bin, o, n); this.arr = arr;
-    const aniso = Math.min(8, gl.capabilities.getMaxAnisotropy());
+    const aniso = Math.min(4, gl.capabilities.getMaxAnisotropy());
     const tex = (n, srgb, wrap, an = aniso) => { const t = new T.Texture(res[n]); t.flipY = false; t.premultiplyAlpha = false; t.colorSpace = srgb ? T.SRGBColorSpace : T.NoColorSpace; t.wrapS = t.wrapT = wrap ? T.RepeatWrapping : T.ClampToEdgeWrapping; t.generateMipmaps = true; t.minFilter = T.LinearMipmapLinearFilter; t.anisotropy = an; t.needsUpdate = true; return t; };
     this.tex = tex; U.uSoilC.value = tex('soilc', 1, 1); U.uSoilN.value = tex('soiln', 0, 1); U.uEnvD.value = tex('skyD', 1, 0, 1); U.uEnvN.value = tex('skyN', 1, 0, 1); U.uEnvD.value.wrapS = U.uEnvN.value.wrapS = T.RepeatWrapping;
     U.uSunDir.value.set(...this.man.sun); U.uMoonDir.value.set(...this.man.moon); const r = this.man.range; U.uR1.value.set(r.sky, r.suni, r.sund); U.uR2.value.set(r.bulb, r.fairy, r.moon);
@@ -37,10 +47,13 @@ export class World {
     const g = new T.BufferGeometry(), a = this.arr; g.setIndex(new T.BufferAttribute(a(d.i), 1)); g.setAttribute('position', new T.BufferAttribute(a(d.p), 4, true)); g.setAttribute('normal', new T.BufferAttribute(a(d.n), 4, true)); for (const k in attrs) if (d[k]) g.setAttribute(k, new T.BufferAttribute(a(d[k]), attrs[k], true)); return g;
   }
   statics() {
-    const S = this.man.static, tris = []; let nv = 0; const col = [];
+    const S = this.man.static, col = []; this.blk = [];
     for (const k of ['G', 'A', 'B']) {
-      const d = S[k], g = this.geom(d, { uv: 2, k: 4 }), m = G.staticMat(this.tex('alb' + k, 1), this.tex('lmD' + k, 0), this.tex('lmN' + k, 0), k === 'G'); if (k === 'G') { U.uLmG.value = m.uniforms.tD.value; U.uLmNG.value = m.uniforms.tN.value; }
-      const o = new T.Mesh(g, m); o.scale.setScalar(d.s); o.frustumCulled = false; this.scene.add(o); this['m' + k] = o; col.push([k, g, d.s, d.collide ?? g.index.count]);
+      const d = S[k], g = this.geom(d, { uv: 2, k: 4 }), m = G.staticMat(this.tex('alb' + k, 1), this.tex('lmD' + k, 0, 0, 2), this.tex('lmN' + k, 0, 0, 2), k === 'G'); if (k === 'G') { U.uLmG.value = m.uniforms.tD.value; U.uLmNG.value = m.uniforms.tN.value; }
+      for (const b of d.blocks) { // one mesh per block, all reading the same numbers, each with its own stretch of them
+        const q = new T.BufferGeometry(); q.index = g.index; for (const n in g.attributes) q.setAttribute(n, g.attributes[n]); const o = new T.Mesh(q, m); o.scale.setScalar(d.s); o.frustumCulled = false; o.updateMatrixWorld(); o.matrixAutoUpdate = o.matrixWorldAutoUpdate = false; o.b = b; o.c = new T.Vector3(b[6], b[7], b[8]); o.lv = -1; this.scene.add(o); this.blk.push(o);
+      }
+      col.push([k, g, d.s, d.collide ?? d.lod[0]]);
     }
     for (const n in this.man.glass) { const d = this.man.glass[n], g = this.geom(d, {}), o = new T.Mesh(g, G.glassMat(d.tint, n === 'bulb')); o.scale.setScalar(d.s); o.renderOrder = 5; this.scene.add(o); if (n === 'bulb') this.bulbGlass = o; if (d.collide) col.push([n, g, d.s, g.index.count]); }
     // the pond's surface holds an ant's weight
@@ -63,12 +76,32 @@ export class World {
   }
   clutter() {
     this.cl = []; for (const k in this.man.clutter) {
-      const d = this.man.clutter[k], g0 = this.geom(d, { c: 3 }), g = new T.InstancedBufferGeometry(); g.index = g0.index; for (const n in g0.attributes) g.setAttribute(n, g0.attributes[n]); g.setAttribute('iAt', new T.InstancedBufferAttribute(this.arr(d.at), 4)); g.setAttribute('iRot', new T.InstancedBufferAttribute(this.arr(d.rot), 3)); g.setAttribute('iTint', new T.InstancedBufferAttribute(new Uint8Array(this.arr(d.tint)), 4, true)); g.setAttribute('iLuv', new T.InstancedBufferAttribute(this.arr(d.luv), 2, true)); g.instanceCount = d.count;
-      const m = G.clutterMat(d.sway, d.tr, d.rough); m.uniforms.uK.value = d.s; m.uniforms.uWide.value = k.startsWith('clover') || k.startsWith('dock') ? .8 : k === 'fern' ? .5 : ['daisy', 'clock', 'poppy', 'bell'].includes(k) ? .3 : 0; const o = new T.Mesh(g, m); o.frustumCulled = false; this.scene.add(o); this.cl.push(o);
+      const d = this.man.clutter[k], g0 = this.geom(d, { c: 3 }), g = new T.InstancedBufferGeometry(); g.index = g0.index; for (const n in g0.attributes) g.setAttribute(n, g0.attributes[n]);
+      // where they all are, twelve numbers each; only the ones in sight are copied across to be drawn
+      const N = d.count, all = new Float32Array(N * 12), at = this.arr(d.at), rot = this.arr(d.rot), tint = new Uint8Array(this.arr(d.tint)), luv = this.arr(d.luv); for (let i = 0; i < N; i++) { all.set([at[i * 4], at[i * 4 + 1], at[i * 4 + 2], at[i * 4 + 3], rot[i * 3], rot[i * 3 + 1], rot[i * 3 + 2], tint[i * 4] / 255, tint[i * 4 + 1] / 255, tint[i * 4 + 2] / 255, luv[i * 2] / 65535, luv[i * 2 + 1] / 65535], i * 12); }
+      let r = 0; { const p = g0.attributes.position; for (let i = 0; i < p.count; i++) r = Math.max(r, Math.hypot(p.getX(i), p.getY(i), p.getZ(i)) * d.s); }
+      const m = G.clutterMat(d.sway, d.tr, d.rough); m.uniforms.uK.value = d.s; m.uniforms.uWide.value = k.startsWith('clover') || k.startsWith('dock') ? .8 : k === 'fern' ? .5 : ['daisy', 'clock', 'poppy', 'bell'].includes(k) ? .3 : 0; const [near, far] = (d.lod || [g.index.count]).map((n, i) => { // the plain one is drawn for whatever stands further off
+        const q = i ? new T.InstancedBufferGeometry() : g; if (i) { q.index = g.index; for (const n of ['position', 'normal', 'c']) q.setAttribute(n, g.attributes[n]); } q.setDrawRange(i ? d.lod[0] : 0, n); const ib = new T.InstancedInterleavedBuffer(all.slice(), 12, 1).setUsage(T.DynamicDrawUsage); q.setAttribute('iAt', new T.InterleavedBufferAttribute(ib, 4, 0)); q.setAttribute('iRot', new T.InterleavedBufferAttribute(ib, 3, 4)); q.setAttribute('iTint', new T.InterleavedBufferAttribute(ib, 3, 7)); q.setAttribute('iLuv', new T.InterleavedBufferAttribute(ib, 2, 10)); q.instanceCount = N;
+        const o = new T.Mesh(q, m); o.frustumCulled = false; o.matrixAutoUpdate = false; o.ib = ib; o.z = 1 + i; this.scene.add(o); return o;
+      }); this.cl.push({ all, r, N, near, far });
+    }
+  }
+  // Leave out whatever the lens can't see, and draw what is far away (and so out of focus) more plainly. `every` draws it all, once, to warm up.
+  cull(cam, every) {
+    const F = this._f ||= new T.Frustum(), pl = F.planes, e = cam.position, h = this._h ||= { p: new T.Vector3(1e9, 0, 0), q: new T.Quaternion(), k: 0 }; F.setFromProjectionMatrix((this._pm ||= new T.Matrix4()).multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse));
+    for (const o of this.blk) { let on = true; const r = o.b[9], c = o.c; for (let i = 0; i < 6 && on && !every; i++) on = pl[i].distanceToPoint(c) > -r; o.visible = on; if (!on) continue; const d = Math.max(0, c.distanceTo(e) - r); o.z = 2 + d; const s = o.lv < 0 ? 0 : 1.5, lv = d > 46 + (o.lv > 1 ? -s : s) ? 2 : d > 20 + (o.lv > 0 ? -s : s) ? 1 : 0; if (lv !== o.lv) { o.lv = lv; o.geometry.setDrawRange(o.b[lv * 2], o.b[lv * 2 + 1]); } }
+    // plants and pebbles are sorted out again only once the lens has moved a little; the margin covers what comes into sight before then
+    const k = cam.projectionMatrix.elements[0] + cam.projectionMatrix.elements[5] * 7; if (!every && h.p.distanceToSquared(e) < .16 && Math.abs(h.q.dot(cam.quaternion)) > .99985 && Math.abs(h.k - k) < .02) return; h.p.copy(e); h.q.copy(cam.quaternion); h.k = every ? -1 : k;
+    const n = this._n ||= new Float32Array(24); for (let i = 0; i < 6; i++) { n[i * 4] = pl[i].normal.x; n[i * 4 + 1] = pl[i].normal.y; n[i * 4 + 2] = pl[i].normal.z; n[i * 4 + 3] = pl[i].constant; }
+    for (const o of this.cl) {
+      const a = o.all, two = !!o.far; let m = 0, m2 = 0; for (let i = 0, j = 0; i < o.N; i++, j += 12) {
+        const x = a[j], y = a[j + 1], z = a[j + 2], r = o.r * a[j + 3], d = Math.sqrt((x - e.x) ** 2 + (y - e.y) ** 2 + (z - e.z) ** 2), R = r + .8 + d * .045; let on = every || r > d * .0016; for (let q = 0; q < 24 && on && !every; q += 4) on = n[q] * x + n[q + 1] * y + n[q + 2] * z + n[q + 3] > -R; if (!on) continue; const f = two && !every && d - r > 15, b = (f ? o.far : o.near).ib.array, w = (f ? m2++ : m++) * 12; for (let q = 0; q < 12; q++) b[w + q] = a[j + q];
+      }
+      show(o.near, m); if (two) show(o.far, every ? 1 : m2);
     }
   }
   props() {
-    const S = this.scene, M = k => new T.Matrix4().fromArray(this.man.marks[k]); this.M = M; const dome = new T.Mesh(new T.SphereGeometry(1, 32, 20), G.domeMat()); dome.frustumCulled = false; dome.renderOrder = -1; S.add(dome);
+    const S = this.scene, M = k => new T.Matrix4().fromArray(this.man.marks[k]); this.M = M; const dome = new T.Mesh(new T.SphereGeometry(1, 32, 20), G.domeMat()); dome.frustumCulled = false; dome.renderOrder = .5; S.add(dome);
     // fairy lights
     const F = this.man.fairy, g = this.geom(F, {}), n = F.at.length, col = new Float32Array(n * 3), up = new T.Vector3(0, 1, 0); this.fOn = new Float32Array(n); this.fN = n; const c = new T.Color(); F.col.forEach((h, i) => { c.set('#' + h); c.toArray(col, i * 3); }); g.setAttribute('iCol', new T.InstancedBufferAttribute(col, 3)); g.setAttribute('iOn', new T.InstancedBufferAttribute(this.fOn, 1)); this.fairy = new T.InstancedMesh(g, G.fairyMat(), n); const m = new T.Matrix4(), q = new T.Quaternion(); F.at.forEach((p, i) => { q.setFromUnitVectors(up, new T.Vector3(...F.down[i])); m.compose(new T.Vector3(...p), q, new T.Vector3(F.s, F.s, F.s)); this.fairy.setMatrixAt(i, m); }); this.fairy.frustumCulled = false; S.add(this.fairy);
     // filament

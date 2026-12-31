@@ -11,17 +11,18 @@ precision highp float;
 uniform float uTime, uFairy, uNight, uFogD, uBeat; uniform vec3 uSunDir, uMoonDir, uSun, uSky, uMoon, uBulb, uBulbPos, uFogTint, uShDir, uR1, uR2;
 uniform sampler2D uEnvD, uEnvN, uSoilC, uSoilN, uSh; uniform mat4 uShM;
 const float PI = 3.14159265;
-vec3 env(vec3 d, float lod) { vec2 q = vec2(atan(d.x, -d.z) / (2. * PI) + .5, asin(clamp(d.y, -1., 1.)) / PI + .5); vec3 a = textureLod(uEnvD, q, lod).rgb * .78, b = textureLod(uEnvN, q, lod).rgb * .42; return mix(a, b, uNight); }
+vec3 env(vec3 d, float lod) { vec2 q = vec2(atan(d.x, -d.z) / (2. * PI) + .5, asin(clamp(d.y, -1., 1.)) / PI + .5); if (uNight <= 0.) return textureLod(uEnvD, q, lod).rgb * .78; if (uNight >= 1.) return textureLod(uEnvN, q, lod).rgb * .42; return mix(textureLod(uEnvD, q, lod).rgb * .78, textureLod(uEnvN, q, lod).rgb * .42, uNight); }
 // each stretch of the fairy lights throws its own colour
-vec3 fairyCol(vec3 p) { float a = atan(p.x, -p.z); vec3 c = mix(vec3(1., .42, .2), vec3(1., .72, .3), smoothstep(-1.3, -.5, a)); c = mix(c, vec3(.35, .9, .75), smoothstep(-.5, .1, a) * .75); c = mix(c, vec3(1., .5, .6), smoothstep(.1, .7, a)); return mix(c, vec3(1., .75, .42), smoothstep(.8, 1.5, a)); }
+vec3 fairyCol(vec3 p) { if (uFairy <= .0005) return vec3(0.); float a = atan(p.x, -p.z); vec3 c = mix(vec3(1., .42, .2), vec3(1., .72, .3), smoothstep(-1.3, -.5, a)); c = mix(c, vec3(.35, .9, .75), smoothstep(-.5, .1, a) * .75); c = mix(c, vec3(1., .5, .6), smoothstep(.1, .7, a)); return mix(c, vec3(1., .75, .42), smoothstep(.8, 1.5, a)); }
 float shadow(vec3 p, vec3 n) {
   vec4 s = uShM * vec4(p + n * .05, 1.); vec3 q = s.xyz * .5 + .5; if (q.x < .01 || q.x > .99 || q.y < .01 || q.y > .99) return 1.;
-  float a = 0.; const float t = 1. / 1024.; for (int i = 0; i < 9; i++) { vec2 o = vec2(float(i % 3) - 1., float(i / 3) - 1.) * 1.25 * t; a += step(q.z - .0022, texture2D(uSh, q.xy + o).r); }
-  vec2 e = smoothstep(.5, .42, abs(q.xy - .5)); return mix(1., a / 9., e.x * e.y);
+  const float t = 1.25 / 1024.; float z = q.z - .0022; vec4 k = step(vec4(z), vec4(textureLod(uSh, q.xy - t, 0.).r, textureLod(uSh, q.xy + t, 0.).r, textureLod(uSh, q.xy + vec2(t, -t), 0.).r, textureLod(uSh, q.xy + vec2(-t, t), 0.).r)); float a = dot(k, vec4(1.));
+  if (a > 3.5) return 1.; if (a < .5) a = 9.; else { k = step(vec4(z), vec4(textureLod(uSh, q.xy + vec2(t, 0.), 0.).r, textureLod(uSh, q.xy - vec2(t, 0.), 0.).r, textureLod(uSh, q.xy + vec2(0., t), 0.).r, textureLod(uSh, q.xy - vec2(0., t), 0.).r)); a = 9. - a - dot(k, vec4(1.)) - step(z, textureLod(uSh, q.xy, 0.).r); }   // a: how many of nine are dark
+  vec2 e = smoothstep(.5, .42, abs(q.xy - .5)); return mix(1., 1. - a / 9., e.x * e.y);
 }
 float dapple(vec3 p) { vec2 q = p.xz + vec2(sin(uTime * .33 + p.z * .21), cos(uTime * .27 + p.x * .19)) * .55; float a = sin(q.x * .74 + 1.7 * sin(q.y * .41)) + sin(q.y * .83 + 1.5 * sin(q.x * .37 + 2.)) + .7 * sin(q.x * 1.61 - q.y * 1.33); return mix(.58, 1.14, smoothstep(-.75, .55, a)); }
 float ggx(float nh, float r) { float a = r * r; a *= a; float d = nh * nh * (a - 1.) + 1.; return a / (PI * d * d + 1e-5); }
-vec3 fogged(vec3 c, vec3 w, float extra) { vec3 v = w - cameraPosition; float d = length(v); float f = 1. - exp(-pow(d * uFogD, 1.35)); f = clamp(f + extra, 0., 1.); vec3 e = env(normalize(v * vec3(1., .35, 1.) + vec3(0., .1 * d, 0.)), 6.); return mix(c, e * uFogTint, f); }
+vec3 fogged(vec3 c, vec3 w, float extra) { vec3 v = w - cameraPosition; float d = length(v); float f = 1. - exp(-pow(d * uFogD, 1.35)); f = clamp(f + extra, 0., 1.); if (f < .004) return c; vec3 e = env(normalize(v * vec3(1., .35, 1.) + vec3(0., .1 * d, 0.)), 6.); return mix(c, e * uFogTint, f); }
 `;
 const mat = (vs, fs, extra = {}, opt = {}) => new T.ShaderMaterial({ uniforms: { ...U, ...extra }, vertexShader: vs, fragmentShader: COMMON + fs, ...opt });
 const DEPTHOUT = 'gl_FragColor = vec4(c, vZ);';
@@ -50,8 +51,8 @@ void main() {
   E += uBulb * vK.z * n.r * .5;
   vec3 c = a * (1. - metal) * E; vec3 F0 = mix(vec3(.04), a, metal); float nv = max(dot(N, V), 0.); vec3 F = F0 + (max(vec3(1. - rough), F0) - F0) * pow(1. - nv, 5.);
   float occ = smoothstep(.0, .55, d.r); c += env(reflect(-V, N), rough * 7.5) * F * max(occ, metal * .5) * (1. - rough * .55); c += a * metal * uSky * .16;
-  vec3 H = normalize(V + uSunDir); c += uSun * F * ggx(max(dot(N, H), 0.), max(rough, .12)) * sun * shS * .22; H = normalize(V + uMoonDir); c += uMoon * F * ggx(max(dot(N, H), 0.), max(rough, .15)) * moon * shM * .3;
-  H = normalize(V + normalize(Lb)); c += uBulb * F * ggx(max(dot(N, H), 0.), max(rough, .2)) * n.r * .2;
+  vec3 H; if (uNight < 1.) { H = normalize(V + uSunDir); c += uSun * F * ggx(max(dot(N, H), 0.), max(rough, .12)) * sun * shS * .22; } if (uNight > 0.) { H = normalize(V + uMoonDir); c += uMoon * F * ggx(max(dot(N, H), 0.), max(rough, .15)) * moon * shM * .3; }
+  if (uBulb.r > 0.) { H = normalize(V + normalize(Lb)); c += uBulb * F * ggx(max(dot(N, H), 0.), max(rough, .2)) * n.r * .2; }
   float mx = max(c.r, max(c.g, c.b)); if (mx > .70) c *= (.70 + .75 * (1. - exp(-(mx - .70) / .75))) / mx;   // pale things in full sun keep their colour
   c = fogged(c, vW, 0.); ${DEPTHOUT}
 }`, { tAlb: u(alb), tD: u(lmD), tN: u(lmN) });
@@ -126,7 +127,7 @@ void main() {
   vec3 E = mix(dn, up, smoothstep(-1., 1., N.y)) + uSun * sS * sss + uSun * uL1.y * 1.5 + uMoon * sM * max((nm + .3) / 1.3, 0.) + uBulb * uL2.x * max((nb + .5) / 1.5, 0.) * 1.5 + fairyCol(vW) * uFairy * uL2.y * 1.1 + uFill * (.3 + .7 * nv) * (1. - .65 * sS * on); if (ey) { E = mix(E, vec3(dot(E, vec3(.3, .5, .2))), .55) * 1.1; E = mix(E, max(E, vec3(1.12, 1.10, 1.08) * mix(1., .50, uNight)), .85); }
   vec3 c = a * E; float f0 = .04; vec3 F = vec3(f0 + (1. - f0) * pow(1. - nv, 5.) * (1. - r * .8)); vec3 film = .5 + .5 * cos(6.2832 * (vec3(0., .33, .62) + nv * 1.25 + .1)); F += ir * film * (.10 + .32 * a) * (.45 + .55 * nv);
   c += env(reflect(-V, N), r * 7.) * F * (.25 + .75 * smoothstep(.0, .6, uL1.x)) * (1. - r * .5) * (ey ? .55 : 1.1);
-  float gr = max(r, .14); c += uSun * sS * F * ggx(max(dot(N, normalize(V + uSunDir)), 0.), gr) * max(nl, 0.) * .3; c += uMoon * sM * F * ggx(max(dot(N, normalize(V + uMoonDir)), 0.), gr) * max(nm, 0.) * .5; c += uBulb * uL2.x * F * ggx(max(dot(N, normalize(V + Lb)), 0.), max(gr, .16)) * max(nb, 0.) * .5;
+  float gr = max(r, .14); if (uNight < 1.) c += uSun * sS * F * ggx(max(dot(N, normalize(V + uSunDir)), 0.), gr) * max(nl, 0.) * .3; if (uNight > 0.) c += uMoon * sM * F * ggx(max(dot(N, normalize(V + uMoonDir)), 0.), gr) * max(nm, 0.) * .5; if (uBulb.r > 0.) c += uBulb * uL2.x * F * ggx(max(dot(N, normalize(V + Lb)), 0.), max(gr, .16)) * max(nb, 0.) * .5;
   float back = pow(clamp(dot(-V, uSunDir) * .5 + .5, 0., 1.), 2.); c += (a * .6 + .12) * uSun * uL1.z * rim * back * (.42 + fz * 1.0) * .30; c += (a * .6 + .12) * (uSky * uL1.x + uMoon * uL2.z) * rim * (.52 + fz * .8);
   if (r < .085) { vec3 n2 = normalize((viewMatrix * vec4(N, 0.)).xyz); float s = smoothstep(.950, .962, dot(n2, normalize(vec3(-.34, .44, .8)))) + .22 * smoothstep(.980, .988, dot(n2, normalize(vec3(.30, -.30, .9)))); c = mix(c, vec3(1., .97, .92) * max(dot(E, vec3(.26)), .5), min(s, 1.) * .92); }
   float mx = max(c.r, max(c.g, c.b)); if (mx > .62) c *= (.62 + .62 * (1. - exp(-(mx - .62) / .62))) / mx; c += a * vK.w * uGlow * 3.2; c = fogged(c, vW, 0.); ${DEPTHOUT}
@@ -179,12 +180,12 @@ export class Post {
   }
   size(w, h) {
     if (this.w === w && this.h === h) return; this.w = w; this.h = h; for (const k of ['A', 'H', 'D']) this[k]?.dispose(); this.B?.forEach(x => x.dispose()); this.C?.forEach(x => x.dispose());
-    const o = { type: T.HalfFloatType, format: T.RGBAFormat, minFilter: T.LinearFilter, magFilter: T.LinearFilter, depthBuffer: false, generateMipmaps: false }; this.A = new T.WebGLRenderTarget(w, h, { ...o, depthBuffer: true, samples: this.msaa ?? 4 }); const hw = Math.ceil(w / 2), hh = Math.ceil(h / 2); this.H = new T.WebGLRenderTarget(hw, hh, o); this.D = new T.WebGLRenderTarget(hw, hh, o); this.B = []; this.C = []; let a = hw, b = hh;
+    const o = { type: T.HalfFloatType, format: T.RGBAFormat, minFilter: T.LinearFilter, magFilter: T.LinearFilter, depthBuffer: false, generateMipmaps: false }; this.A = new T.WebGLRenderTarget(w, h, { ...o, depthBuffer: true, resolveDepthBuffer: false, samples: this.msaa ?? 4 }); const hw = Math.ceil(w / 2), hh = Math.ceil(h / 2); this.H = new T.WebGLRenderTarget(hw, hh, o); this.D = new T.WebGLRenderTarget(hw, hh, o); this.B = []; this.C = []; let a = hw, b = hh;
     for (let i = 0; i < 5; i++) { a = Math.max(2, a >> 1); b = Math.max(2, b >> 1); this.B.push(new T.WebGLRenderTarget(a, b, o)); if (i < 4) this.C.push(new T.WebGLRenderTarget(a, b, o)); }
   }
   pass(m, out) { this.q.material = m; this.r.setRenderTarget(out); this.r.render(this.sc, this.cam); }
   render(scene, camera) {
-    const r = this.r; r.setRenderTarget(this.A); r.clear(); r.render(scene, camera); const px = t => new T.Vector2(1 / t.width, 1 / t.height); let m = this.half.uniforms; m.t.value = this.A.texture; m.p.value = px(this.A); this.pass(this.half, this.H); m = this.dof.uniforms; m.t.value = this.H.texture; m.p.value = px(this.H).multiplyScalar(this.h / 900); this.pass(this.dof, this.D);
+    const r = this.r; r.setRenderTarget(this.A); r.render(scene, camera); if (this.A.samples) { const c = r.getContext(); this.inv ??= c.getParameter(c.DRAW_FRAMEBUFFER_BINDING) === r.properties.get(this.A).__webglMultisampledFramebuffer; if (this.inv) c.invalidateFramebuffer(c.DRAW_FRAMEBUFFER, [c.COLOR_ATTACHMENT0, c.DEPTH_ATTACHMENT]); } const px = t => new T.Vector2(1 / t.width, 1 / t.height); let m = this.half.uniforms; m.t.value = this.A.texture; m.p.value = px(this.A); this.pass(this.half, this.H); m = this.dof.uniforms; m.t.value = this.H.texture; m.p.value = px(this.H).multiplyScalar(this.h / 900); this.pass(this.dof, this.D);
     m = this.down.uniforms; let s = this.H; this.B.forEach((b, i) => { m.t.value = s.texture; m.p.value = px(s); m.th.value = i ? 0 : .85; this.pass(this.down, b); s = b; }); m = this.up.uniforms; for (let i = 3; i >= 0; i--) { m.t.value = s.texture; m.b.value = this.B[i].texture; m.p.value = px(s); this.pass(this.up, this.C[i]); s = this.C[i]; }
     m = this.fin.uniforms; m.t.value = this.A.texture; m.h.value = this.H.texture; m.d.value = this.D.texture; m.bl.value = s.texture; m.asp.value = this.w / this.h; this.pass(this.fin, null);
   }
